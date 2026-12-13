@@ -638,6 +638,53 @@
     });
   }
 
+  /* ---------- mobile menu (below 1081px) ---------- */
+  function wireNav() {
+    var nav = document.getElementById('nav');
+    var btn = document.getElementById('navBurger');
+    var menu = document.getElementById('navMenu');
+    if (!nav || !btn || !menu) { return; }
+
+    function setOpen(open) {
+      menu.classList.toggle('is-open', open);
+      btn.classList.toggle('is-open', open);
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.setAttribute('aria-label', open ? 'اقفل القائمة' : 'فتح القائمة');
+    }
+    function isOpen() { return menu.classList.contains('is-open'); }
+
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      setOpen(!isOpen());
+    });
+
+    /* a link closes the menu and then the page scrolls to the section */
+    menu.addEventListener('click', function (e) {
+      var a = e.target.closest ? e.target.closest('a') : null;
+      if (a) { setOpen(false); }
+    });
+
+    /* a tap anywhere outside the header closes it */
+    document.addEventListener('click', function (e) {
+      if (!isOpen()) { return; }
+      if (!nav.contains(e.target)) { setOpen(false); }
+    });
+
+    /* Escape closes it and puts focus back on the button */
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && isOpen()) {
+        setOpen(false);
+        btn.focus();
+      }
+    });
+
+    /* the desktop layout has the links in the bar, so close on resize up */
+    window.addEventListener('resize', function () {
+      if (window.innerWidth > 1080 && isOpen()) { setOpen(false); }
+    });
+  }
+
   render();
   wireSheetPath();
+  wireNav();
 })();
