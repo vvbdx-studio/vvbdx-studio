@@ -688,3 +688,140 @@
   wireSheetPath();
   wireNav();
 })();
+
+/* ---------- page-wide light: slow drift, pointer reaction, blue/orange shift ----------
+   Only transform and opacity change, so the browser keeps this on the
+   compositor: no layout, no repaint of text, no scroll jank. Pointer values
+   are eased in one rAF loop; the loop stops while the tab is hidden and
+   never starts under prefers-reduced-motion (the CSS then shows a static
+   light). The two hues crossfade on a slow cycle, so both are always present.
+   ------------------------------------------------------------------------- */
+(function () {
+  'use strict';
+
+  var layer = document.querySelector('.page-light');
+  if (!layer) { return; }
+  var blueA = layer.querySelector('.pl-orb--blue-a');
+  var blueB = layer.querySelector('.pl-orb--blue-b');
+  var orange = layer.querySelector('.pl-orb--orange');
+  var spec = layer.querySelector('.pl-orb--spec');
+  if (!blueA || !blueB || !orange || !spec) { return; }
+
+  var mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  if (mq && mq.matches) { return; }
+
+  var tx = 0, ty = 0;            /* pointer target, -1..1 across the viewport */
+  var cx = 0, cy = 0;            /* eased pointer */
+  var presence = 0;              /* eased 0..1: is the pointer over the page */
+  var presenceTarget = 0;
+  var rangeX = 320, rangeY = 200;
+  var running = false, rafId = 0, last = 0, t0 = 0;
+  var pageVisible = !document.hidden;
+
+  function measure() {
+    rangeX = Math.max(0, window.innerWidth * 0.5 - 90);
+    rangeY = Math.max(0, window.innerHeight * 0.5 - 90);
+  }
+
+  function clamp(v) { return v < -1 ? -1 : (v > 1 ? 1 : v); }
+
+  function onMove(e) {
+    if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') { return; }
+    var w = window.innerWidth, h = window.innerHeight;
+    if (!w || !h) { return; }
+    tx = clamp((e.clientX / w) * 2 - 1);
+    ty = clamp((e.clientY / h) * 2 - 1);
+    presenceTarget = 1;
+    start();
+  }
+
+  function onLeave() { tx = 0; ty = 0; presenceTarget = 0; }
+
+  function frame(now) {
+    rafId = 0;
+    if (!running) { return; }
+    if (!last) { last = now; t0 = now; }
+    var dt = Math.min(64, now - last) / 1000;
+    last = now;
+    var t = (now - t0) / 1000;
+
+    var k = 1 - Math.exp(-dt * 4.2);    /* the light follows the cursor in ~250ms */
+    var kp = 1 - Math.exp(-dt * 3.0);
+    cx += (tx - cx) * k;
+    cy += (ty - cy) * k;
+    presence += (presenceTarget - presence) * kp;
+
+    /* autonomous drift: two slow, unequal periods per axis, so it never reads as a loop */
+    var ax = cx * 50 + Math.sin(t * 0.31 + 0.6) * 14 + Math.sin(t * 0.13) * 7;
+    var ay = cy * 34 + Math.cos(t * 0.24 + 1.2) * 11 + Math.cos(t * 0.11 + 0.3) * 5;
+    var bx = -cx * 30 + Math.sin(t * 0.19 + 2.1) * 17;
+    var by = -cy * 18 + Math.cos(t * 0.17 + 0.8) * 13;
+    var ox = -cx * 34 + Math.sin(t * 0.23 + 1.1) * 15;
+    var oy = -cy * 22 + Math.cos(t * 0.2 + 2.7) * 12;
+    var qx = cx * rangeX * 0.80 + Math.sin(t * 0.21 + 1.7) * 10;
+    var qy = cy * rangeY * 0.80 + Math.cos(t * 0.18 + 2.4) * 8;
+
+    /* blue to orange and back: a 40s cycle, both hues always present */
+    var hue = Math.cos(t * 0.157);
+    var kBlue = 0.72 + 0.28 * hue;
+    var kOrange = 0.72 - 0.28 * hue;
+
+    blueA.style.transform = 'translate3d(' + ax.toFixed(2) + 'px,' + ay.toFixed(2) + 'px,0)';
+    blueB.style.transform = 'translate3d(' + bx.toFixed(2) + 'px,' + by.toFixed(2) + 'px,0)';
+    orange.style.transform = 'translate3d(' + ox.toFixed(2) + 'px,' + oy.toFixed(2) + 'px,0)';
+    blueA.style.opacity = kBlue.toFixed(3);
+    blueB.style.opacity = kBlue.toFixed(3);
+    orange.style.opacity = kOrange.toFixed(3);
+    spec.style.transform = 'translate(-50%,-50%) translate3d(' + qx.toFixed(2) + 'px,' + qy.toFixed(2) + 'px,0)';
+    spec.style.opacity = (0.10 + 0.90 * presence).toFixed(3);
+
+    rafId = window.requestAnimationFrame(frame);
+  }
+
+  function start() {
+    if (running || !pageVisible) { return; }
+    running = true;
+    last = 0;
+    if (!rafId) { rafId = window.requestAnimationFrame(frame); }
+  }
+
+  function stop() {
+    running = false;
+    if (rafId) { window.cancelAnimationFrame(rafId); rafId = 0; }
+  }
+
+  measure();
+  start();
+
+  document.addEventListener('pointermove', onMove, { passive: true });
+  document.addEventListener('pointerleave', onLeave, { passive: true });
+  window.addEventListener('blur', onLeave);
+
+  var resizeTimer = 0;
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(measure, 150);
+  }, { passive: true });
+  window.addEventListener('orientationchange', measure, { passive: true });
+
+  document.addEventListener('visibilitychange', function () {
+    pageVisible = !document.hidden;
+    if (pageVisible) { start(); } else { stop(); }
+  });
+
+  if (mq) {
+    var onPref = function () {
+      if (mq.matches) {
+        stop();
+        blueA.style.transform = ''; blueB.style.transform = '';
+        orange.style.transform = ''; spec.style.transform = '';
+        blueA.style.opacity = ''; blueB.style.opacity = '';
+        orange.style.opacity = ''; spec.style.opacity = '';
+      } else {
+        start();
+      }
+    };
+    if (mq.addEventListener) { mq.addEventListener('change', onPref); }
+    else if (mq.addListener) { mq.addListener(onPref); }
+  }
+})();

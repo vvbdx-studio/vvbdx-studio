@@ -30,9 +30,9 @@
 }
 
 *,*::before,*::after{box-sizing:border-box}
-html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--nav-h) + 14px)}
+html{background:#000;scroll-behavior:smooth;-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--nav-h) + 14px)}
 body{
-  margin:0;background:var(--navy);color:var(--ink);
+  margin:0;background:transparent;color:var(--ink);
   font-family:var(--font);font-size:17px;line-height:1.65;
   -webkit-font-smoothing:antialiased;overflow-x:hidden;
 }
@@ -134,13 +134,33 @@ p{margin:0}
 .nav__menu a:focus-visible{outline:2px solid var(--orange);outline-offset:-2px}
 
 /* ---------- hero ---------- */
-.hero{position:relative;padding:76px 0 62px;overflow:hidden;background:var(--navy)}
-.hero__glow{
-  position:absolute;inset-inline-start:-8%;top:-28%;width:66vw;height:66vw;max-width:860px;max-height:860px;
-  background:radial-gradient(circle at 50% 50%,rgba(0,85,255,.22),transparent 62%);
-  filter:blur(18px);pointer-events:none;
+.hero{position:relative;padding:76px 0 62px;overflow:hidden}
+/* ---------- page-wide light: blue + brand orange ----------
+   One fixed layer behind everything. app.js only ever writes transform
+   and opacity on the orbs, so this stays on the compositor. */
+.page-light{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.pl-orb{
+  position:absolute;display:block;border-radius:50%;pointer-events:none;
+  transform:translate3d(0,0,0);will-change:transform,opacity;backface-visibility:hidden;
 }
-.hero__in{position:relative;display:grid;grid-template-columns:1.02fr .98fr;gap:56px;align-items:center}
+.pl-orb--blue-a{
+  width:min(900px,112vw);height:min(900px,112vw);right:-22%;top:-34%;
+  background:radial-gradient(circle,rgba(0,85,255,.30) 0%,rgba(0,85,255,.17) 32%,rgba(0,85,255,.06) 55%,rgba(0,85,255,0) 72%);
+}
+.pl-orb--blue-b{
+  width:min(620px,80vw);height:min(620px,80vw);left:-18%;top:16%;
+  background:radial-gradient(circle,rgba(77,140,255,.18) 0%,rgba(77,140,255,.08) 38%,rgba(77,140,255,0) 68%);
+}
+.pl-orb--orange{
+  width:min(780px,96vw);height:min(780px,96vw);left:-14%;bottom:-32%;
+  background:radial-gradient(circle,rgba(232,64,28,.17) 0%,rgba(232,64,28,.09) 34%,rgba(232,64,28,.03) 56%,rgba(232,64,28,0) 72%);
+}
+.pl-orb--spec{
+  width:min(520px,68vw);height:min(520px,68vw);left:50%;top:50%;opacity:0;
+  transform:translate(-50%,-50%);
+  background:radial-gradient(circle,rgba(160,196,255,.20) 0%,rgba(110,158,255,.085) 42%,rgba(110,158,255,0) 70%);
+}
+.hero__in{position:relative;z-index:1;display:grid;grid-template-columns:1.02fr .98fr;gap:56px;align-items:center}
 .hero h1{font-size:clamp(38px,5.1vw,66px);letter-spacing:-.025em;margin-top:6px}
 .hero h1 em{
   font-style:normal;display:inline-block;
@@ -176,7 +196,7 @@ p{margin:0}
 .hero__badge span{font-size:11.5px;color:var(--ink-3);line-height:1.35;display:block;margin-top:2px}
 
 /* ---------- trust strip ---------- */
-.strip{background:var(--navy-2);border-block:1px solid var(--line);padding:26px 0}
+.strip{border-block:1px solid var(--line);padding:26px 0}
 .strip__in{display:flex;justify-content:space-between;align-items:center;gap:34px;flex-wrap:wrap}
 .stats{list-style:none;display:flex;gap:44px;padding:0;margin:0;flex-wrap:wrap}
 .stats li{display:flex;flex-direction:column}
@@ -187,9 +207,9 @@ p{margin:0}
 .strip__links a:hover{color:var(--orange)}
 
 /* ---------- sections ---------- */
-.section{padding:86px 0;border-top:1px solid var(--line);background:var(--navy)}
+.section{padding:86px 0;border-top:1px solid var(--line)}
 .section--light{
-  background:#000000;color:#fff;
+  color:#fff;
 }
 .head{max-width:780px;margin-bottom:44px}
 .head h2{font-size:clamp(27px,3.3vw,40px);letter-spacing:-.02em}
@@ -551,7 +571,7 @@ p{margin:0}
 .gcard figcaption small{color:var(--ink-3);font-size:12.5px}
 
 /* ---------- brief ---------- */
-.section--brief{background:linear-gradient(180deg,var(--navy),var(--navy-2))}
+.section--brief{background:transparent}
 .brief{display:grid;grid-template-columns:.85fr 1.15fr;gap:48px;align-items:start}
 .brief__intro h2{font-size:clamp(26px,3vw,36px);letter-spacing:-.02em}
 .summary{margin-top:26px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);padding:20px 22px}
@@ -598,7 +618,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
 .form__note a{color:var(--orange)}
 
 /* ---------- footer ---------- */
-.foot{border-top:1px solid var(--line);padding:50px 0 26px;background:#000000}
+.foot{border-top:1px solid var(--line);padding:50px 0 26px}
 .foot__in{display:flex;justify-content:space-between;gap:40px;flex-wrap:wrap;align-items:flex-start}
 .foot__brand{display:flex;gap:14px;max-width:440px;align-items:center}
 .foot__logo{height:56px;width:auto;flex:0 0 auto}
@@ -667,6 +687,9 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
 @media (prefers-reduced-motion:reduce){
   *{animation:none!important;transition:none!important}
   html{scroll-behavior:auto}
+  .pl-orb{will-change:auto}
+  .pl-orb--blue-a,.pl-orb--blue-b,.pl-orb--orange{transform:none!important;opacity:.85}
+  .pl-orb--spec{transform:translate(-50%,-50%)!important;opacity:.5}
 }
 
 /* --- style: surreal (oversized product) --- */
