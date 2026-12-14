@@ -268,19 +268,7 @@
   /* ---------- form ---------- */
   var form = $('#briefForm');
   if (form) {
-    /* FormSubmit needs an absolute URL for the thank-you redirect */
-    try {
-      $('#nextUrl').value = new URL('thanks.html', location.href).href;
-    } catch (e) { /* keep the default FormSubmit page */ }
-
     form.addEventListener('submit', function () {
-      var em = form.querySelector('#email');
-      var rt = form.querySelector('#replyTo');
-      if (em && rt && em.value) rt.value = em.value;
-      var bn = form.querySelector('#bizname');
-      var sub = form.querySelector('#subjectField');
-      if (bn && sub && bn.value.trim()) sub.value = 'بريفت جديد: ' + bn.value.trim();
-
       var btn = form.querySelector('button[type=submit]');
       if (btn) { btn.disabled = true; btn.textContent = 'بيتبعت...'; }
     });
@@ -486,8 +474,6 @@
         if (a) { a.closest('.agree').classList.add('is-bad'); a.focus(); }
         return;
       }
-      var bn = el('bizname');
-      if (bn && val('bizname') && el('subjectField')) el('subjectField').value = 'بريفت جديد: ' + val('bizname');
     }, true);
 
     progress();
@@ -604,13 +590,76 @@
       form.addEventListener(evt, function () { loadRecaptcha(); }, { once: true, passive: true });
     });
 
+    var THANKS_URL = 'thanks.html';
+    var WA_URL = 'https://wa.me/AhmeddDesigner?s=t';
+
+    function busy(on) {
+      var btn = form.querySelector('button[type=submit]');
+      if (!btn) { return; }
+      btn.disabled = on;
+      btn.textContent = on ? 'بيتبعت...' : 'ابعت البريفت';
+    }
+
+    function clearNote() {
+      var box = document.getElementById('formError');
+      if (box) { box.parentNode.removeChild(box); }
+    }
+
+    function noteError() {
+      clearNote();
+      var box = document.createElement('p');
+      box.id = 'formError';
+      box.setAttribute('role', 'alert');
+      box.style.cssText = 'margin-top:14px;font-size:14.5px;line-height:1.7;color:#FF7A2F';
+      box.innerHTML = 'معلش، البريفت مابعتش. جرّب تاني كمان شوية، أو ابعتهالي على ' +
+        '<a href="' + WA_URL + '" target="_blank" rel="noopener" style="color:#FF7A2F;text-decoration:underline">واتساب</a> على طول.';
+      var nav = form.querySelector('.fnav--two') || form.querySelector('.fnav');
+      if (nav && nav.parentNode) { nav.parentNode.insertBefore(box, nav.nextSibling); }
+      else { form.appendChild(box); }
+    }
+
+    /* one POST, a real answer, no waiting on anything else */
+    function postBrief(payload) {
+      return new Promise(function (resolve) {
+        var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        var settled = false;
+        function finish(ok) { if (!settled) { settled = true; resolve(ok); } }
+        var timer = setTimeout(function () {
+          if (ctrl) { try { ctrl.abort(); } catch (e) {} }
+          finish(false);
+        }, 20000);
+        fetch(SHEET_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload),
+          signal: ctrl ? ctrl.signal : undefined
+        }).then(function (res) {
+          return res.text().then(function (t) {
+            clearTimeout(timer);
+            var ok = true;
+            try {
+              var data = JSON.parse(t);
+              if (data && data.ok === false) { ok = false; }
+            } catch (err) { /* not JSON: the post still went through */ }
+            finish(ok);
+          });
+        }).catch(function () { clearTimeout(timer); finish(false); });
+      });
+    }
+
     form.addEventListener('submit', function (e) {
-      if (form.dataset.sheetSent === '1') { return; }
       e.preventDefault();
+      if (form.dataset.sheetSent === '1') { return; }
+
+      var honey = form.querySelector('[name="_honey"]');
+      if (honey && honey.value) { window.location.href = new URL(THANKS_URL, location.href).href; return; }
+
+      clearNote();
+      busy(true);
 
       var payload = sheetPayload(form);
 
-      var send = Promise.all([recaptchaToken(), sheetLogo()]).then(function (res) {
+      Promise.all([recaptchaToken(), sheetLogo()]).then(function (res) {
         var token = res[0];
         var logo = res[1];
         if (token) { payload.token = token; }
@@ -622,18 +671,15 @@
           payload.notes = (payload.notes ? payload.notes + ' | ' : '') +
             'اللوجو أكبر من 8 ميجا، اتبعت لينك بداله';
         }
-        return fetch(SHEET_ENDPOINT, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload)
-        });
-      }).catch(function () { /* the email path still runs */ });
-
-      var timeout = new Promise(function (resolve) { setTimeout(resolve, 6000); });
-
-      Promise.race([send, timeout]).then(function () {
-        form.dataset.sheetSent = '1';
-        form.submit();
+        return postBrief(payload);
+      }).catch(function () { return false; }).then(function (ok) {
+        if (ok) {
+          form.dataset.sheetSent = '1';
+          window.location.href = new URL(THANKS_URL, location.href).href;
+        } else {
+          busy(false);
+          noteError();
+        }
       });
     });
   }
